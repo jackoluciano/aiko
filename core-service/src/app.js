@@ -61,14 +61,14 @@ app.get('/api/docs', (req, res) => res.type('html').send(swaggerUi.generateHTML(
 app.use('/api/docs', swaggerUi.serve);
 app.get('/api/docs/', swaggerUi.setup(openapiDoc));
 
+app.use('/api/open', require('./modules/open/routes'));
+app.use('/api/admin', require('./modules/admin/routes'));
 app.use('/api/auth', require('./modules/auth/routes'));
 app.use('/api/players', require('./modules/profile/routes'));
 app.use('/api/modules', require('./modules/content/routes'));
 app.use('/api/topics', require('./modules/content/topicRoutes'));
 app.use('/api', require('./modules/learning/routes'));
 app.use('/api', require('./modules/progress/routes'));
-app.use('/api/open', require('./modules/open/routes'));
-app.use('/api/admin', require('./modules/admin/routes'));
 
 app.use((req, res) => {
   res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint tidak ditemukan.', details: [] } });

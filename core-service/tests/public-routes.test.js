@@ -34,3 +34,8 @@ test('GET /api/modules tanpa token tetap 401', async () => {
   expect(response.status).toBe(401);
   expect(response.body.error.code).toBe('UNAUTHORIZED');
 });
+
+test('POST /api/open/quizzes/check tanpa API key ditolak', async () => {
+  const response = await request(app).post('/api/open/quizzes/check').send({ questionId: 'x', chosenIndex: 0 });
+  expect(response.status).toBe(401);
+});

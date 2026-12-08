@@ -40,9 +40,13 @@ router.get('/quizzes', (req, res) => {
 });
 
 router.post('/quizzes/check', express.json({ limit: '100kb' }), (req, res) => {
-  const questionId = req.body.questionId;
-  const chosenIndex = req.body.chosenIndex;
-  if (!questionId || !Number.isInteger(chosenIndex)) throw new ApiError(400, 'VALIDATION_ERROR', 'Data pemeriksaan jawaban tidak valid.', []);
+  const body = req.body || {};
+  const questionId = body.questionId;
+  const chosenIndex = body.chosenIndex;
+  const details = [];
+  if (typeof questionId !== 'string' || !questionId) details.push({ field: 'questionId', message: 'Wajib diisi, berupa teks id soal, contoh "q_sayur-buah-setiap-hari_3".' });
+  if (!Number.isInteger(chosenIndex)) details.push({ field: 'chosenIndex', message: 'Wajib diisi, berupa angka bulat mulai dari 0 (bukan teks).' });
+  if (details.length) throw new ApiError(400, 'VALIDATION_ERROR', 'Data pemeriksaan jawaban tidak valid.', details);
   const question = db.prepare('SELECT * FROM questions WHERE id=?').get(questionId);
   if (!question) throw new ApiError(404, 'NOT_FOUND', 'Soal tidak ditemukan.');
   const isCorrect = chosenIndex === question.correct_index;

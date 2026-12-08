@@ -341,14 +341,38 @@ paths:
   /open/quizzes/check:
     post:
       tags: [Open (kelompok lain)]
+      summary: Periksa jawaban satu soal
       security: [{ ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [questionId, chosenIndex]
+              properties:
+                questionId: { type: string, description: 'id soal dari GET /open/quizzes', example: q_sayur-buah-setiap-hari_3 }
+                chosenIndex: { type: integer, minimum: 0, description: 'urutan opsi yang dipilih, mulai dari 0', example: 0 }
       responses:
-        '200': { description: Hasil jawaban }
+        '200':
+          description: Hasil jawaban
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isCorrect: { type: boolean, example: true }
+                  correctIndex: { type: integer, example: 0 }
+                  explanation: { type: string, example: Jeruk adalah buah yang segar. }
+        '400': { description: 'Body tidak valid; details berisi field yang salah' }
+        '404': { description: Soal tidak ditemukan }
   /open/progress/{playerId}:
     get:
       tags: [Open (kelompok lain)]
       security: [{ ApiKeyAuth: [] }]
-      parameters: [{ in: path, name: playerId, required: true, schema: { type: string } }]
+      summary: Ringkasan progres anak (hanya jika orang tua mengizinkan)
+      parameters: [{ in: path, name: playerId, required: true, description: 'UUID profil anak di LiterasiGizi, dibagikan oleh orang tua', schema: { type: string, format: uuid } }]
       responses:
-        '200': { description: Ringkasan izin dibagikan }
+        '200': { description: 'Ringkasan progres: playerId, points, level, completedModules, mastery' }
+        '404': { description: Profil anak tidak ditemukan }
         '403': { $ref: '#/components/responses/Forbidden' }

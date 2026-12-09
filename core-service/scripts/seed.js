@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
 const db = require('../src/db');
+const { syncPlayerModules } = require('../src/lib/modules');
 
 db.exec(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
 
@@ -95,9 +96,19 @@ const badges = [
   ['water_hero','Pahlawan Air','Lulus modul Air Putih','{"topic":"air-putih"}'],
   ['sugar_detective','Detektif Gula','Lulus modul Minuman Manis','{"topic":"minuman-manis"}'],
   ['veggie_star','Bintang Sayur','Lulus modul Sayur dan Buah','{"topic":"sayur-buah"}'],
-  ['level_5','Petualang Level 5','Capai level 5','{"level":5}'],
+  ['level_3','Petualang Level 3','Capai level 3','{"level":3}'],
   ['all_modules','Juara Literasi Gizi','Selesaikan semua modul','{"allModules":true}']
 ];
+// Lencana level 5 diganti level 3: dengan 6 modul, level 3 tercapai dengan menyelesaikan
+// semua modul sekali. Anak yang sudah punya lencana lama dipindahkan ke lencana baru.
+db.prepare(`INSERT INTO badges (id,code,name,description,rule_json) VALUES ('badge_level_3','level_3','Petualang Level 3','Capai level 3','{"level":3}')
+  ON CONFLICT(code) DO NOTHING`).run();
+if (db.prepare("SELECT 1 FROM badges WHERE code='level_5'").get()) {
+  db.prepare("INSERT OR IGNORE INTO player_badges (player_id,badge_id,earned_at) SELECT player_id,'badge_level_3',earned_at FROM player_badges WHERE badge_id='badge_level_5'").run();
+  db.prepare("DELETE FROM player_badges WHERE badge_id='badge_level_5'").run();
+  db.prepare("DELETE FROM badges WHERE code='level_5'").run();
+}
+
 for (const [code,name,description,rule] of badges) {
   db.prepare(`INSERT INTO badges (id,code,name,description,rule_json) VALUES (?,?,?,?,?)
     ON CONFLICT(code) DO UPDATE SET name=excluded.name,description=excluded.description,rule_json=excluded.rule_json`)
@@ -120,12 +131,9 @@ if (!demoKid) {
   db.prepare(`INSERT INTO players (id,parent_id,display_name,username,pin_hash,grade,daily_limit_minutes,avatar,share_progress,created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?)`).run(id,demoParent.id,'Demo Anak','demo_kid',bcrypt.hashSync('1234',10),3,15,null,1,new Date().toISOString());
   demoKid = db.prepare('SELECT * FROM players WHERE username=?').get('demo_kid');
-  const gradeModules = db.prepare('SELECT id FROM modules WHERE is_active=1 AND grade_min<=3 AND grade_max>=3 ORDER BY position').all();
-  gradeModules.forEach((module,index) => {
-    db.prepare('INSERT OR IGNORE INTO player_modules (player_id,module_id,status,best_score) VALUES (?,?,?,0)')
-      .run(demoKid.id,module.id,index === 0 ? 'berjalan' : 'terkunci');
-  });
 }
+// Lengkapi modul semua anak (termasuk profil lama yang dibuat saat modul masih per kelas).
+for (const player of db.prepare('SELECT id FROM players').all()) syncPlayerModules(player.id);
 
 const demoKeyName = 'Kelompok Demo';
 let demoKey = db.prepare('SELECT * FROM api_keys WHERE group_name=?').get(demoKeyName);

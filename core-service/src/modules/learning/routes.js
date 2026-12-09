@@ -5,7 +5,8 @@ const { requireJwt } = require('../../middleware/auth');
 const { validate } = require('../../middleware/validate');
 const { ApiError } = require('../../lib/errors');
 const { startQuizSchema, answerSchema } = require('./schema');
-const { QUIZ_LENGTH, nextDifficulty, selectQuestion, quizScore } = require('../../lib/adaptive');
+const { QUIZ_LENGTH, startDifficulty, nextDifficulty, selectQuestion, quizScore } = require('../../lib/adaptive');
+const { syncPlayerModules } = require('../../lib/modules');
 const { updateMastery } = require('../../lib/mastery');
 const { pointsForQuiz, levelFromPoints } = require('../../lib/gamification');
 const { todayJakarta } = require('../../lib/time');
@@ -27,10 +28,11 @@ function publicQuestion(row) {
 
 router.get('/players/:id/path', (req, res) => {
   const player = assertPlayer(req, req.params.id);
+  syncPlayerModules(player.id);
   const modules = db.prepare(`SELECT m.*, pm.status, pm.best_score
     FROM modules m JOIN player_modules pm ON pm.module_id=m.id
-    WHERE pm.player_id=? AND m.is_active=1 AND m.grade_min<=? AND m.grade_max>=?
-    ORDER BY m.position`).all(player.id, player.grade, player.grade);
+    WHERE pm.player_id=? AND m.is_active=1
+    ORDER BY m.position`).all(player.id);
   const weakest = db.prepare('SELECT topic,score FROM mastery WHERE player_id=? ORDER BY score ASC LIMIT 1').get(player.id);
   let recommended = modules.find((module) => module.status === 'berjalan')?.id || null;
   if (weakest && weakest.score < 60) {
@@ -50,6 +52,7 @@ router.post('/quizzes/:moduleId/start', validate(startQuizSchema), (req, res) =>
   const player = assertPlayer(req, req.body.playerId);
   const module = db.prepare('SELECT * FROM modules WHERE id=? AND is_active=1').get(req.params.moduleId);
   if (!module) throw new ApiError(404, 'NOT_FOUND', 'Modul tidak ditemukan.');
+  syncPlayerModules(player.id);
   const link = db.prepare('SELECT * FROM player_modules WHERE player_id=? AND module_id=?').get(player.id, module.id);
   if (!link || link.status === 'terkunci') throw new ApiError(403, 'MODULE_LOCKED', 'Modul ini masih terkunci.');
 
@@ -66,7 +69,7 @@ router.post('/quizzes/:moduleId/start', validate(startQuizSchema), (req, res) =>
   if (!session) {
     const id = crypto.randomUUID();
     db.prepare(`INSERT INTO quiz_sessions (id,player_id,module_id,status,current_difficulty,total_questions,correct_count,score,passed,started_at,duration_seconds)
-      VALUES (?,?,?,?,?,?,?,?,?,?,0)`).run(id, player.id, module.id, 'active', 2, Math.min(QUIZ_LENGTH, questionCount), 0, 0, 0, new Date().toISOString());
+      VALUES (?,?,?,?,?,?,?,?,?,?,0)`).run(id, player.id, module.id, 'active', startDifficulty(player.grade), Math.min(QUIZ_LENGTH, questionCount), 0, 0, 0, new Date().toISOString());
     session = db.prepare('SELECT * FROM quiz_sessions WHERE id=?').get(id);
   }
   const answerIds = db.prepare('SELECT question_id FROM answers WHERE session_id=?').all(session.id).map((row) => row.question_id);
@@ -162,15 +165,15 @@ function finishSession(sessionId) {
         .run('selesai', Math.max(db.prepare('SELECT best_score FROM player_modules WHERE player_id=? AND module_id=?').get(session.player_id, session.module_id).best_score, scoreResult.score),
           finishedAt.toISOString(), session.player_id, session.module_id);
       const module = db.prepare('SELECT * FROM modules WHERE id=?').get(session.module_id);
-      const next = db.prepare(`SELECT m.* FROM modules m JOIN player_modules pm ON pm.module_id=m.id
-        WHERE pm.player_id=? AND m.is_active=1 AND m.grade_min<=? AND m.grade_max>=? AND m.position>? ORDER BY m.position LIMIT 1`)
-        .get(session.player_id, db.prepare('SELECT grade FROM players WHERE id=?').get(session.player_id).grade,
-          db.prepare('SELECT grade FROM players WHERE id=?').get(session.player_id).grade, module.position);
-      if (next) {
-        db.prepare('UPDATE player_modules SET status=? WHERE player_id=? AND module_id=? AND status=?')
-          .run('berjalan', session.player_id, next.id, 'terkunci');
-        unlockedModuleId = next.id;
-      }
+      // Modul berikutnya (semua kelas memakai urutan yang sama) terbuka setelah lulus.
+      const next = db.prepare('SELECT id FROM modules WHERE is_active=1 AND position>? ORDER BY position LIMIT 1').get(module.position);
+      const statusOf = (moduleId) => {
+        const row = db.prepare('SELECT status FROM player_modules WHERE player_id=? AND module_id=?').get(session.player_id, moduleId);
+        return row ? row.status : null;
+      };
+      const before = next ? statusOf(next.id) : null;
+      syncPlayerModules(session.player_id);
+      if (next && before !== 'berjalan' && before !== 'selesai' && statusOf(next.id) === 'berjalan') unlockedModuleId = next.id;
       createMission(session.player_id, module, finishedAt);
     } else {
       db.prepare('UPDATE player_modules SET best_score=? WHERE player_id=? AND module_id=?')
@@ -233,7 +236,7 @@ function evaluateBadges(playerId, scoreResult, moduleId, earnedAt = new Date().t
     WHERE pm.player_id=? AND m.is_active=1`).get(playerId).count;
   if (completed === total && total > 0) award('all_modules');
   const totalPoints = db.prepare('SELECT COALESCE(SUM(delta),0) AS points FROM points_ledger WHERE player_id=?').get(playerId).points;
-  if (totalPoints >= 500) award('level_5');
+  if (totalPoints >= 200) award('level_3'); // level 3 dimulai di 200 poin (lib/gamification.js)
   const dates = db.prepare(`SELECT DISTINCT substr(started_at,1,10) AS date FROM quiz_sessions
     WHERE player_id=? AND status='finished' ORDER BY date`).all(playerId).map((row) => row.date);
   let streak = 1;

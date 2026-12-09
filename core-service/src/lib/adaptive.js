@@ -1,5 +1,13 @@
 const QUIZ_LENGTH = 8;
 
+// Tingkat kesulitan soal pertama menurut kelas: kelas 1-2 mulai dari soal mudah,
+// kelas 3-4 sedang, kelas 5-6 sulit. Setelah itu kuis menyesuaikan jawaban anak.
+function startDifficulty(grade) {
+  if (grade <= 2) return 1;
+  if (grade <= 4) return 2;
+  return 3;
+}
+
 function nextDifficulty(current, isCorrect) {
   return isCorrect
     ? Math.min(3, current + 1)
@@ -26,4 +34,4 @@ function quizScore(answerRows) {
   return { score, passed: score >= 70 };
 }
 
-module.exports = { QUIZ_LENGTH, nextDifficulty, selectQuestion, quizScore };
+module.exports = { QUIZ_LENGTH, startDifficulty, nextDifficulty, selectQuestion, quizScore };

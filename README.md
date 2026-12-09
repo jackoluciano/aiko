@@ -102,6 +102,11 @@ key kelompok lain, lihat bagian akses API.
 
 Base URL lokal: `http://127.0.0.1:8080/api`
 
+Semua modul aktif terbuka untuk semua kelas dengan urutan yang sama: modul berikutnya terbuka
+setelah modul sebelumnya lulus. Kelas anak menentukan tingkat kesulitan soal pertama
+(kelas 1-2 mudah, 3-4 sedang, 5-6 sulit), lalu kuis menyesuaikan jawaban anak. Parameter
+`grade` di `/modules` dan `/open/quizzes` tetap tersedia sebagai penyaring katalog.
+
 | Method | Path | Autentikasi | Fungsi |
 |---|---|---|---|
 | GET | `/health` | Tanpa | Status core-service dan SQLite |
@@ -117,8 +122,8 @@ Base URL lokal: `http://127.0.0.1:8080/api`
 | GET | `/modules?grade=&topic=` | Bearer JWT | Daftar modul aktif sesuai jenjang |
 | GET | `/modules/{id}` | Bearer JWT | Detail modul tanpa daftar soal |
 | GET | `/topics` | Bearer JWT | Daftar topik |
-| GET | `/players/{id}/path` | Bearer JWT | Jalur modul dan modul berikutnya |
-| POST | `/quizzes/{moduleId}/start` | Bearer JWT | Memulai atau melanjutkan kuis |
+| GET | `/players/{id}/path` | Bearer JWT | Jalur semua modul (sama untuk semua kelas) dan modul berikutnya |
+| POST | `/quizzes/{moduleId}/start` | Bearer JWT | Memulai atau melanjutkan kuis; kesulitan soal pertama mengikuti kelas |
 | POST | `/quizzes/{sessionId}/answer` | Bearer JWT | Menjawab satu soal |
 | GET | `/quizzes/{sessionId}` | Bearer JWT | Status sesi kuis |
 | GET | `/players/{id}/mastery` | Bearer JWT | Penguasaan per topik |

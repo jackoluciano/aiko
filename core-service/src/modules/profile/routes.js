@@ -6,6 +6,7 @@ const { requireJwt, requireRole } = require('../../middleware/auth');
 const { validate } = require('../../middleware/validate');
 const { ApiError } = require('../../lib/errors');
 const { createPlayerSchema, patchPlayerSchema } = require('./schema');
+const { syncPlayerModules } = require('../../lib/modules');
 
 const router = express.Router();
 router.use(requireJwt);
@@ -32,12 +33,8 @@ router.post('/', requireRole('parent'), validate(createPlayerSchema), (req, res)
       VALUES (?,?,?,?,?,?,?,?,?,?)`).run(id, req.auth.sub, req.body.display_name, req.body.username,
       bcrypt.hashSync(req.body.pin, 10), req.body.grade, req.body.daily_limit_minutes, req.body.avatar || null,
       req.body.share_progress ? 1 : 0, now);
-    const modules = db.prepare('SELECT id FROM modules WHERE is_active=1 AND grade_min<=? AND grade_max>=? ORDER BY position')
-      .all(req.body.grade, req.body.grade);
-    modules.forEach((module, index) => {
-      db.prepare('INSERT OR IGNORE INTO player_modules (player_id,module_id,status,best_score) VALUES (?,?,?,0)')
-        .run(id, module.id, index === 0 ? 'berjalan' : 'terkunci');
-    });
+    // Semua modul untuk semua kelas; kelas hanya mengatur kesulitan awal soal.
+    syncPlayerModules(id);
   });
   transaction();
   const player = db.prepare('SELECT * FROM players WHERE id=?').get(id);

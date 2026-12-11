@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS questions (
   difficulty INTEGER NOT NULL CHECK(difficulty BETWEEN 1 AND 3),
   explanation TEXT NOT NULL,
   image_url TEXT,
-  source TEXT NOT NULL DEFAULT 'bank' CHECK(source IN ('bank','food_card'))
+  source TEXT NOT NULL DEFAULT 'bank' CHECK(source IN ('bank','food_card')),
+  min_grade INTEGER NOT NULL DEFAULT 1 CHECK(min_grade BETWEEN 1 AND 6)
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS player_modules (

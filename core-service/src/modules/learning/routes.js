@@ -63,7 +63,8 @@ router.post('/quizzes/:moduleId/start', validate(startQuizSchema), (req, res) =>
     throw new ApiError(403, 'DAILY_LIMIT_REACHED', 'Batas waktu belajar hari ini sudah tercapai.');
   }
 
-  const questionCount = db.prepare('SELECT COUNT(*) AS count FROM questions WHERE module_id=?').get(module.id).count;
+  // Soal yang kelas minimumnya di atas kelas anak tidak ikut dipakai (misalnya soal berhitung untuk kelas 3).
+  const questionCount = db.prepare('SELECT COUNT(*) AS count FROM questions WHERE module_id=? AND min_grade<=?').get(module.id, player.grade).count;
   if (!questionCount) throw new ApiError(404, 'NOT_FOUND', 'Belum ada soal untuk modul ini.');
   let session = db.prepare('SELECT * FROM quiz_sessions WHERE player_id=? AND module_id=? AND status=?').get(player.id, module.id, 'active');
   if (!session) {
@@ -73,7 +74,7 @@ router.post('/quizzes/:moduleId/start', validate(startQuizSchema), (req, res) =>
     session = db.prepare('SELECT * FROM quiz_sessions WHERE id=?').get(id);
   }
   const answerIds = db.prepare('SELECT question_id FROM answers WHERE session_id=?').all(session.id).map((row) => row.question_id);
-  const questions = db.prepare('SELECT * FROM questions WHERE module_id=?').all(module.id);
+  const questions = db.prepare('SELECT * FROM questions WHERE module_id=? AND min_grade<=?').all(module.id, player.grade);
   const question = selectQuestion(questions, session.current_difficulty, answerIds);
   if (!question) throw new ApiError(404, 'NOT_FOUND', 'Belum ada soal untuk modul ini.');
   res.json({ sessionId: session.id, totalQuestions: session.total_questions, question: publicQuestion(question) });
@@ -103,7 +104,8 @@ router.post('/quizzes/:sessionId/answer', validate(answerSchema), (req, res) => 
   let nextQuestion = null;
 
   const used = db.prepare('SELECT question_id FROM answers WHERE session_id=?').all(session.id).map((row) => row.question_id);
-  const questions = db.prepare('SELECT * FROM questions WHERE module_id=?').all(session.module_id);
+  const grade = db.prepare('SELECT grade FROM players WHERE id=?').get(session.player_id).grade;
+  const questions = db.prepare('SELECT * FROM questions WHERE module_id=? AND min_grade<=?').all(session.module_id, grade);
   const next = answerCount >= session.total_questions ? null : selectQuestion(questions, difficulty, used);
   if (!next) {
     finished = true;

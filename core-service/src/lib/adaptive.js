@@ -1,4 +1,6 @@
-const QUIZ_LENGTH = 8;
+// Satu kuis berisi 6 soal yang dipilih dari bank 15 soal per modul (5 soal per tingkat),
+// jadi soal yang keluar benar-benar bergantung pada jawaban anak.
+const QUIZ_LENGTH = 6;
 
 // Tingkat kesulitan soal pertama menurut kelas: kelas 1-2 mulai dari soal mudah,
 // kelas 3-4 sedang, kelas 5-6 sulit. Setelah itu kuis menyesuaikan jawaban anak.
@@ -14,11 +16,15 @@ function nextDifficulty(current, isCorrect) {
     : Math.max(1, current - 1);
 }
 
+// Pilih soal yang belum dipakai dengan tingkat paling dekat ke target.
+// Kalau soal di tingkat target habis, ambil tingkat terdekat (bukan acak dari semua),
+// supaya anak yang sedang di tingkat sulit tidak tiba-tiba mendapat soal paling mudah.
 function selectQuestion(questions, targetDifficulty, usedIds = []) {
   const unused = questions.filter((question) => !usedIds.includes(question.id));
   if (!unused.length) return null;
-  const exact = unused.filter((question) => question.difficulty === targetDifficulty);
-  const pool = exact.length ? exact : unused;
+  const distance = (question) => Math.abs(question.difficulty - targetDifficulty);
+  const nearest = Math.min(...unused.map(distance));
+  const pool = unused.filter((question) => distance(question) === nearest);
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
